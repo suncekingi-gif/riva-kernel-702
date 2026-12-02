@@ -1,0 +1,53 @@
+name: Build Kernel 7.0.2 Redmi 5A
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu bc bison flex libssl-dev make libelf-dev dwarves cpio zstd curl
+
+      - name: Clone and Configure Kernel v7.0.2-r0
+        run: |
+          GH=$(printf "%s.%s" github com)
+          GL=$(printf "%s.%s.%s" gitlab postmarketos org)
+          git clone --depth 1 --branch v7.0.2-r0 "https://$GH/msm89x7-mainline/linux.git"
+          cd linux
+          if [ -f arch/arm64/configs/msm89x7_defconfig ]; then
+            cp arch/arm64/configs/msm89x7_defconfig .config
+          else
+            curl -sL "https://$GL/postmarketOS/pmaports/-/raw/master/device/community/linux-postmarketos-qcom-msm89x7/config-postmarketos-qcom-msm89x7.aarch64" -o .config || \
+            curl -sL "https://$GL/postmarketOS/pmaports/-/raw/master/device/testing/linux-postmarketos-qcom-msm89x7/config-postmarketos-qcom-msm89x7.aarch64" -o .config || \
+            make ARCH=arm64 defconfig
+          fi
+          ./scripts/config --enable MMC_SDHCI_MSM
+          ./scripts/config --enable EXT4_FS
+          ./scripts/config --enable DRM_MSM
+          ./scripts/config --enable DRM_FBDEV_EMULATION
+          ./scripts/config --enable FRAMEBUFFER_CONSOLE
+          ./scripts/config --enable MODULE_COMPRESS_NONE
+          ./scripts/config --disable MODULE_COMPRESS_ZSTD
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
+
+      - name: Compile Kernel, DTB, and Modules
+        run: |
+          cd linux
+          make -j$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs modules
+          mkdir -p ../out/modules
+          cp arch/arm64/boot/Image.gz ../out/vmlinuz-7.0.2
+          cp arch/arm64/boot/dts/qcom/msm8917-xiaomi-riva.dtb ../out/
+          make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH=../out/modules modules_install
+          tar -czf ../out/modules-7.0.2.tar.gz -C ../out/modules .
+
+      - name: Upload Kernel 7.0.2 Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: riva-kernel-7.0.2
+          path: |
+            out/vmlinuz-7.0.2
+            out/msm8917-xiaomi-riva.dtb
+            out/modules-7.0.2.tar.gz
