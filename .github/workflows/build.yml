@@ -21,10 +21,12 @@ jobs:
             cp arch/arm64/configs/msm89x7_defconfig .config
           else
             curl -sL "https://$GL/postmarketOS/pmaports/-/raw/master/device/community/linux-postmarketos-qcom-msm89x7/config-postmarketos-qcom-msm89x7.aarch64" -o .config || \
-            curl -sL "https://$GL/postmarketOS/pmaports/-/raw/master/device/testing/linux-postmarketos-qcom-msm89x7/config-postmarketos-qcom-msm89x7.aarch64" -o .config || \
             make ARCH=arm64 defconfig
           fi
           ./scripts/config --enable ARCH_QCOM
+          ./scripts/config --enable EFI
+          ./scripts/config --enable EFI_STUB
+          ./scripts/config --enable DMI
           ./scripts/config --enable MMC_SDHCI_MSM
           ./scripts/config --enable EXT4_FS
           ./scripts/config --enable DRM_MSM
@@ -37,13 +39,11 @@ jobs:
       - name: Compile Kernel, DTB, and Modules
         run: |
           cd linux
-          find arch/arm64/boot/dts -name "*riva*"
           make -j$(nproc) ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- Image.gz dtbs modules
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- qcom/msm8917-xiaomi-riva.dtb || true
           mkdir -p ../out/modules
           cp arch/arm64/boot/Image.gz ../out/vmlinuz-7.0.2
           find arch/arm64/boot/dts -name "*riva*.dtb" -exec cp {} ../out/ \;
-          ls -la ../out/
           make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH=../out/modules modules_install
           tar -czf ../out/modules-7.0.2.tar.gz -C ../out/modules .
 
